@@ -1,0 +1,11 @@
+description: 简单 GPIO 引脚（DHT11 这类单总线器件）
+
+compatible: "custom,gpio"
+
+include: [base.yaml]
+
+properties:
+  gpios:
+    type: phandle-array
+    required: true
+    description: 单线器件的信号引脚

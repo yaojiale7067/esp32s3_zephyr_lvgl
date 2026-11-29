@@ -1,0 +1,20 @@
+{
+    "runnerProfiles": [
+        {
+            "name": "esp32s3-com5",
+            "flash": {
+                "kind": "west-flash",
+                "runner": "esp32",
+                "extraArgs": ["--esp-device", "COM5"]
+            },
+            "debug": {
+                "kind": "launch",
+                "name": "Zephyr: attach (openocd)"
+            },
+            "attach": {
+                "kind": "launch",
+                "name": "Zephyr: attach (openocd)"
+            }
+        }
+    ]
+}

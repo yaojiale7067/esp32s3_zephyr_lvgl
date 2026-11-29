@@ -1,0 +1,27 @@
+{
+    // 调试需要板子上标着 USB 的那个 Type-C 口（ESP32-S3 内置 USB-JTAG，GPIO19/20），
+    // 串口 COM5 只负责日志。openocd 用的是本机已装好的 esp32 版（在 PlatformIO 包目录里，
+    // 只是个现成的二进制，不依赖 PlatformIO 本身）。
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Zephyr: attach (openocd)",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "D:/zephyr-ws/build_panel/zephyr/zephyr.elf",
+            "cwd": "${workspaceFolder}",
+            "MIMode": "gdb",
+            "miDebuggerPath": "C:/zephyr-sdk-0.16.8/xtensa-espressif_esp32s3_zephyr-elf/bin/xtensa-espressif_esp32s3_zephyr-elf-gdb.exe",
+            "setupCommands": [
+                { "text": "target extended-remote :3333" },
+                { "text": "monitor reset halt" },
+                { "text": "thbreak main" },
+                { "text": "continue" }
+            ],
+            "serverStarted": "Info : Listening on port 3333 for gdb connections",
+            "externalConsole": false,
+            "debugServerPath": "C:/Users/38716/.platformio/packages/tool-openocd-esp32/bin/openocd.exe",
+            "debugServerArgs": "-f board/esp32s3-builtin.cfg -s C:/Users/38716/.platformio/packages/tool-openocd-esp32/share/openocd/scripts"
+        }
+    ]
+}

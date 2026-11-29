@@ -1,0 +1,204 @@
+/*
+ * 设备树叠加：ESP32-S3-DevKitC-1（N16R8）
+ *
+ * 引脚与 Arduino 版完全一致：
+ *   TFT  RST 8  DC 9  CS 10  MOSI 11  SCK 12  MISO 13
+ *   SD   CS 4
+ *   触摸 I2C SDA 2 SCL 1，RST 42
+ *   继电器 41 / WS2812 48 / DHT11 7
+ *   nRF24 CE14 CSN15 SCK16 MISO17 MOSI18
+ *   CC1101 CSN5（GDO0 6）
+ *
+ * 注意：板级默认 pinctrl 里 spim2 的引脚正好就是 13/12/11，直接复用；
+ * i2c0 默认是 SDA=1/SCL=2，本板相反，所以单独定义一份 pinctrl。
+ */
+#include <zephyr/dt-bindings/gpio/gpio.h>
+#include <zephyr/dt-bindings/i2c/i2c.h>
+#include <zephyr/dt-bindings/pinctrl/esp32s3-pinctrl.h>
+
+/ {
+	chosen {
+		zephyr,display = &ili9341;
+	};
+
+	lvgl_pointer: lvgl-pointer {
+		compatible = "zephyr,lvgl-pointer-input";
+		input = <&ft6336>;
+		status = "okay";
+	};
+};
+
+&pinctrl {
+	/* TFT/SD 共用 SPI2：只要 SCLK/MOSI/MISO，CS 由软件用 cs-gpios 驱动 */
+	spim2_panel: spim2_panel {
+		group1 {
+			pinmux = <SPIM2_MISO_GPIO13>, <SPIM2_SCLK_GPIO12>;
+		};
+		group2 {
+			pinmux = <SPIM2_MOSI_GPIO11>;
+			output-low;
+		};
+	};
+
+	i2c0_panel: i2c0_panel {
+		group1 {
+			pinmux = <I2C0_SDA_GPIO2>, <I2C0_SCL_GPIO1>;
+			/* 只保留开漏 + 上拉。之前带 output-high 会让引脚处于推挽强驱动，
+			 * 从机拉不低 SDA 做 ACK，主机看到的就是 NACK（-14/EFAULT）。 */
+			bias-pull-up;
+			drive-open-drain;
+		};
+	};
+
+	i2c1_panel: i2c1_panel {
+		group1 {
+			/* 交换 SDA/SCL：排除我按 Arduino 版的注释把两根线接反了 */
+			pinmux = <I2C1_SDA_GPIO1>, <I2C1_SCL_GPIO2>;
+			bias-pull-up;
+			drive-open-drain;
+			output-high;
+		};
+	};
+
+	/* nRF24 用 SPI3（HSPI），引脚 16/17/18 走 GPIO 矩阵映射。
+	 * 不能用 SPI2：那是 FSPI，已经被 TFT/SD 占用。 */
+	spim3_nrf: spim3_nrf {
+		group1 {
+			pinmux = <SPIM3_MISO_GPIO17>, <SPIM3_SCLK_GPIO16>;
+		};
+		group2 {
+			pinmux = <SPIM3_MOSI_GPIO18>;
+			output-low;
+		};
+	};
+};
+
+/* ---- 显示 + SD ---- */
+&spi2 {
+	status = "okay";
+	pinctrl-0 = <&spim2_panel>;
+	pinctrl-names = "default";
+	/* cs-gpios[0] 给 TFT 的 spec 占位（GPIO39 空脚，TFT 自己控 GPIO10）
+	 * cs-gpios[1] = GPIO4，SD 卡真正在用
+	 * cs-gpios[2] = GPIO45 空脚，给 nRF 的 spec 占位（nRF 自己控 GPIO15） */
+	cs-gpios = <&gpio0 39 GPIO_ACTIVE_LOW>,
+		   <&gpio0 4  GPIO_ACTIVE_LOW>,
+		   <&gpio0 45 GPIO_ACTIVE_LOW>;
+
+	ili9341: ili9341@0 {
+		compatible = "custom,ili9341-panel";
+		reg = <0>;
+		/* 40MHz：TFT_eSPI 原版跑 60MHz，10MHz 会让整屏刷新降到约 8fps。
+		 * 之前降到 10MHz 是为了排查初始化问题，根因其实是 DC 极性和 CS，
+		 * 现在可以提回来。 */
+		spi-max-frequency = <DT_FREQ_M(40)>;
+		/* DC: 低=命令，高=数据 → ACTIVE_HIGH（与 TFT_eSPI 一致）。
+		 * 之前写成 ACTIVE_LOW，导致 set(0)=物理高=被当成数据，
+		 * 整条初始化序列全被忽略，屏点亮却是空的。 */
+		cmd-data-gpios = <&gpio0 9 GPIO_ACTIVE_HIGH>;
+		reset-gpios     = <&gpio0 8 GPIO_ACTIVE_LOW>;   /* RST */
+		/* 背光：Arduino 版的 TFT_eSPI User_Setup.h 里写的是 TFT_BL 21，
+		 * 不驱动这个脚屏就是黑的（数据都在写，只是没有光）。 */
+		backlight-gpios = <&gpio0 21 GPIO_ACTIVE_HIGH>;
+		/* CS 由驱动手动拉，不交给 SPI 框架 */
+		panel-cs-gpios = <&gpio0 10 GPIO_ACTIVE_LOW>;
+		width  = <320>;
+		height = <240>;
+		rotation = <270>;
+		/* 0x20 = MV（横屏），不带 BGR 位。
+		 * 之前用 0x28（MV|BGR）时 0xF800 显示成蓝色，说明这块屏是 RGB 顺序。 */
+		/* 0x28 = MV|BGR，和 TFT_eSPI 的 rotation 1 一致 */
+		madctl = <0x28>;
+		/* 颜色问题不是字段颠倒，是小端内存顺序导致的高低字节反了，
+		 * 由 CONFIG_LV_COLOR_16_SWAP 修正，这里不需要补偿。 */
+		status = "okay";
+	};
+
+	/* SD 卡：SPI 模式，片选是 cs-gpios[1] = GPIO4 */
+	sdhc0: sdhc@1 {
+		compatible = "zephyr,sdhc-spi-slot";
+		reg = <1>;
+		/* SD 初始化阶段只能用低速（规范要求 400kHz 级），
+		 * 20MHz 在这条杜邦线上直接 EIO。 */
+		spi-max-frequency = <DT_FREQ_M(4)>;
+		status = "okay";
+
+		mmc {
+			compatible = "zephyr,sdmmc-disk";
+			status = "okay";
+		};
+	};
+};
+
+/* ---- 触摸 ----
+ * 触摸走软件 I2C（GPIO 位翻转），所以：
+ *   1. 硬件 i2c0 必须关掉——两边抢同样的 GPIO1/2，硬件驱动每次传输会等满
+ *      500ms 超时，之前就是这样把启动卡住 56 秒、界面建不出来。
+ *   2. 触摸节点不能挂在被禁用的 i2c0 下面：父节点 disabled 时 Zephyr 认为
+ *      子节点也不可用，设备不会实例化（表现为完全没有日志）。放根节点下。
+ */
+&i2c0 {
+	status = "disabled";
+};
+
+&i2c1 {
+	status = "disabled";
+};
+
+/* ---- nRF24L01+ ----
+ * 挂在 SPI2（FSPI）上，和 TFT/SD 同一条总线：老固件里 nRF 用的就是 FSPI，
+ * 而 HSPI(SPI3) 走 GPIO 矩阵映射到 16/17/18 时收发不通（试过，读回全 0）。
+ * 片选各自手动控制：TFT=GPIO10，SD=GPIO4，nRF=GPIO15。
+ * 并发访问由 spi 驱动自身的锁 + 各自的 CS 保证互不干扰。
+ */
+&spi3 {
+	status = "disabled";
+};
+
+/* nRF24 用 GPIO 软件 SPI：SCK16 / MISO17 / MOSI18 / CSN15 / CE14。
+ * 不用硬件 SPI 总线的原因：SPI2 的 MISO 固定在 GPIO13，而模块的 MISO
+ * 接在 17；SPI3 走 GPIO 矩阵映射这三个脚时收发也不通（读回全 0）。
+ * 软件 SPI 按 1MHz 级别翻转，嗅探场景完全够用，且引脚与 Arduino 版一致。 */
+/ {
+	nrf24: nrf24 {
+		compatible = "custom,nrf24";
+		ce-gpios   = <&gpio0 14 GPIO_ACTIVE_HIGH>;
+		csn-gpios  = <&gpio0 15 GPIO_ACTIVE_HIGH>;
+		sck-gpios  = <&gpio0 16 GPIO_ACTIVE_HIGH>;
+		miso-gpios = <&gpio0 17 GPIO_ACTIVE_HIGH>;
+		mosi-gpios = <&gpio0 18 GPIO_ACTIVE_HIGH>;
+		status = "okay";
+	};
+};
+
+/* ---- 继电器 / DHT11 ---- */
+/ {
+	relay: relay {
+		compatible = "custom,gpio-out";
+		gpios = <&gpio1 9 GPIO_ACTIVE_HIGH>;   /* GPIO41 */
+		status = "okay";
+	};
+
+	dht11: dht11 {
+		compatible = "custom,gpio";
+		gpios = <&gpio0 7 GPIO_ACTIVE_HIGH>;   /* GPIO7 */
+		status = "okay";
+	};
+};
+
+/ {
+	ft6336: ft6336 {
+		compatible = "custom,ft6336";
+		sda-gpios = <&gpio0 2 GPIO_ACTIVE_HIGH>;
+		scl-gpios = <&gpio0 1 GPIO_ACTIVE_HIGH>;
+		/* GPIO42 → gpio1 的第 10 号脚（gpio0 只管 0..31） */
+		rst-gpios = <&gpio1 10 GPIO_ACTIVE_LOW>;
+		/* 触摸是 240x320 竖屏坐标系，屏幕是 320x240 横屏：
+		 * 先交换 x/y，再按需要反向。默认值按常见的 MV 旋转推算。 */
+		swap-xy;
+		invert-y;
+		panel-width = <320>;
+		panel-height = <240>;
+		status = "okay";
+	};
+};

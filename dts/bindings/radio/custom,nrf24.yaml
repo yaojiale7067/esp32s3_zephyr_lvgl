@@ -1,0 +1,28 @@
+description: nRF24L01+ 2.4GHz 收发器（软件 SPI，引脚与 Arduino 版一致）
+
+compatible: "custom,nrf24"
+
+include: [base.yaml]
+
+properties:
+  ce-gpios:
+    type: phandle-array
+    required: true
+    description: CE（RX/TX 使能）
+
+  csn-gpios:
+    type: phandle-array
+    required: true
+    description: CSN 片选，低有效
+
+  sck-gpios:
+    type: phandle-array
+    required: true
+
+  miso-gpios:
+    type: phandle-array
+    required: true
+
+  mosi-gpios:
+    type: phandle-array
+    required: true

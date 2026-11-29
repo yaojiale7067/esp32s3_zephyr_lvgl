@@ -1,0 +1,11 @@
+description: 简单 GPIO 输出（继电器之类）
+
+compatible: "custom,gpio-out"
+
+include: [base.yaml]
+
+properties:
+  gpios:
+    type: phandle-array
+    required: true
+    description: 要驱动的输出引脚

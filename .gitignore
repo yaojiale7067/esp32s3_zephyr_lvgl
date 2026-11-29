@@ -1,0 +1,6 @@
+# Zephyr 构建产物在 D:\zephyr-ws\build_panel，不在本目录
+.vscode/.browse.c_cpp.db*
+.vscode/ipch
+compile_commands.json
+*.elf
+*.bin

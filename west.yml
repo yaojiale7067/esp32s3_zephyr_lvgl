@@ -1,0 +1,10 @@
+manifest:
+  remotes:
+    - name: upstream
+      url-base: https://github.com/zephyrproject-rtos
+
+  projects:
+    - name: zephyr
+      remote: upstream
+      revision: v3.7.0          # LTS；其 lvgl 模块正好是 8.3.x，与现工程一致
+      import: true              # 自动带出 lvgl 等模块

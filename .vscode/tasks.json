@@ -1,0 +1,58 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "zephyr: build",
+            "type": "shell",
+            "command": "west",
+            "args": [
+                "build",
+                "-b", "esp32s3_devkitm/esp32s3/procpu",
+                "${workspaceFolder}",
+                "-d", "D:/zephyr-ws/build_panel",
+                "--", "-DZEPHYR_TOOLCHAIN_VARIANT=zephyr"
+            ],
+            "options": { "cwd": "D:/zephyr-ws" },
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "zephyr: pristine build",
+            "type": "shell",
+            "command": "west",
+            "args": [
+                "build",
+                "-b", "esp32s3_devkitm/esp32s3/procpu",
+                "${workspaceFolder}",
+                "-d", "D:/zephyr-ws/build_panel",
+                "-p", "always",
+                "--", "-DZEPHYR_TOOLCHAIN_VARIANT=zephyr"
+            ],
+            "options": { "cwd": "D:/zephyr-ws" },
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "zephyr: flash (esptool)",
+            "type": "shell",
+            "command": "${workspaceFolder}/scripts/zflash.cmd",
+            "args": ["COM5"],
+            "dependsOn": "zephyr: build",
+            "problemMatcher": []
+        },
+        {
+            "label": "zephyr: menuconfig",
+            "type": "shell",
+            "command": "west",
+            "args": ["build", "-d", "D:/zephyr-ws/build_panel", "-t", "menuconfig"],
+            "options": { "cwd": "D:/zephyr-ws" },
+            "problemMatcher": []
+        },
+        {
+            "label": "zephyr: clean",
+            "type": "shell",
+            "command": "cmake",
+            "args": ["--build", "D:/zephyr-ws/build_panel", "--target", "clean"],
+            "problemMatcher": []
+        }
+    ]
+}

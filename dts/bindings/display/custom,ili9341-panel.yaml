@@ -1,0 +1,48 @@
+description: Minimal ILI9341 panel driver used by this project
+
+compatible: "custom,ili9341-panel"
+
+include: [spi-device.yaml, display-controller.yaml]
+
+properties:
+  cmd-data-gpios:
+    type: phandle-array
+    required: true
+    description: D/C pin (high = data, low = command)
+
+  reset-gpios:
+    type: phandle-array
+    required: true
+    description: Hardware reset pin, active low
+
+  backlight-gpios:
+    type: phandle-array
+    required: true
+    description: Backlight enable pin (高电平点亮)
+
+  panel-cs-gpios:
+    type: phandle-array
+    required: true
+    description: |
+      Chip select driven manually by the driver. ILI9341 needs CS held low
+      across command and its parameters; the Zephyr ESP32 SPI driver has no
+      SPI_HOLD_ON_CS, and per-transfer CS toggling makes the controller treat
+      parameters as new commands.
+
+  rotation:
+    type: int
+    default: 0
+    enum: [0, 90, 180, 270]
+    description: Display rotation (clockwise)
+
+  madctl:
+    type: int
+    default: 0x48
+    description: Override MADCTL value if rotation is not enough
+
+  swap-gb:
+    type: boolean
+    description: |
+      这块屏把 RGB565 的绿色字段和蓝色字段颠倒了（红正常，绿显示成蓝、
+      蓝显示成绿）。置位后在写入前交换两个字段做补偿。MADCTL 的 BGR 位
+      只交换 R/B，修不了这个。

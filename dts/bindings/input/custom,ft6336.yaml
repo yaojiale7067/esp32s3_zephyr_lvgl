@@ -1,0 +1,44 @@
+description: FocalTech FT6336 capacitive touch, driven over software I2C
+
+compatible: "custom,ft6336"
+
+include: [base.yaml]
+
+properties:
+  sda-gpios:
+    type: phandle-array
+    required: true
+    description: SDA pin, driven by the bit-banged I2C implementation
+
+  scl-gpios:
+    type: phandle-array
+    required: true
+    description: SCL pin, driven by the bit-banged I2C implementation
+
+  rst-gpios:
+    type: phandle-array
+    description: Reset pin (active low), optional
+
+  swap-xy:
+    type: boolean
+    description: |
+      触摸控制器的原始坐标系和屏幕不同（面板 320x240 横屏，触摸是 240x320
+      竖屏），需要先交换 x/y 再映射到屏幕。
+
+  invert-x:
+    type: boolean
+    description: 交换后把 x 反向（屏幕宽 - 1 - x）
+
+  invert-y:
+    type: boolean
+    description: 交换后把 y 反向（屏幕高 - 1 - y）
+
+  panel-width:
+    type: int
+    default: 320
+    description: 屏幕宽（映射后的上限）
+
+  panel-height:
+    type: int
+    default: 240
+    description: 屏幕高（映射后的上限）
